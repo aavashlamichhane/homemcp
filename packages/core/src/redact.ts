@@ -161,7 +161,15 @@ export class Redactor {
       return marker('cf_tunnel', tok);
     });
 
-    // Layer 3c: Authorization / Bearer / Cookie headers
+    // Layer 3c: Authorization / Bearer / MediaBrowser / Cookie headers
+    text = text.replace(
+      /\b(Authorization\s*:\s*(?:MediaBrowser|Emby)\s+[^\r\n]*?\bToken\s*=\s*")([^"\r\n]+)(")/gi,
+      (_m, p1: string, tok: string, p3: string) => {
+        if (SAFE_EXACT_PLACEHOLDER_RE.test(tok)) return `${p1}${tok}${p3}`;
+        count++;
+        return `${p1}${marker('auth_header', tok)}${p3}`;
+      },
+    );
     text = text.replace(
       /\b(Authorization\s*:\s*(?:Bearer|Basic|Token)\s+)([^\s\r\n"']+)/gi,
       (_m, p1: string, tok: string) => {

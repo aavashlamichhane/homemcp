@@ -59,6 +59,7 @@ describe('Redactor', () => {
     const redactor = new Redactor();
     const samples = [
       'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJvd25lciJ9.signaturepart123',
+      'Authorization: MediaBrowser Token="jfSecretTokenFixture123"',
       'Cookie: session=abc123def456; csrf=xyz',
       'postgres://admin:verysecretpass@db.example.com:5432/app',
       'http://192.0.2.10:9117/dl/test/?jackett_apikey=fakekey1234567890&file=foo',

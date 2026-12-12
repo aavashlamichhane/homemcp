@@ -198,12 +198,16 @@ export class HttpJellyfinConnector implements JellyfinConnector {
 
   public constructor(opts: { url: string; apiKey: string }) {
     this.baseUrl = opts.url.replace(/\/+$/, '');
-    this.apiKey = opts.apiKey;
+    const trimmed = opts.apiKey.trim();
+    if (!trimmed || /["\r\n]/.test(trimmed)) {
+      throw new HomemcpError('UPSTREAM_AUTH', 'Jellyfin API key is missing or malformed');
+    }
+    this.apiKey = trimmed;
   }
 
   private headers(): Record<string, string> {
     return {
-      'X-Emby-Token': this.apiKey,
+      Authorization: `MediaBrowser Token="${this.apiKey}"`,
       accept: 'application/json',
     };
   }
@@ -292,7 +296,7 @@ export class HttpJellyfinConnector implements JellyfinConnector {
   }): Promise<{ Items: JellyfinItem[]; TotalRecordCount: number }> {
     const qs = new URLSearchParams({
       Recursive: String(opts.recursive ?? true),
-      Fields: 'Path,ProviderIds,DateCreated,Overview,DisplayOrder',
+      Fields: 'Path,ProviderIds,DateCreated,Overview',
       Limit: String(opts.limit ?? 50),
     });
     if (opts.searchTerm) qs.set('SearchTerm', opts.searchTerm);
@@ -309,23 +313,24 @@ export class HttpJellyfinConnector implements JellyfinConnector {
 
   public async getItem(itemId: string): Promise<JellyfinItem & Record<string, unknown>> {
     const userId = await this.resolveAdminUserId();
-    if (userId) {
-      const resp = await fetchWithTimeout(
-        `${this.baseUrl}/Users/${encodeURIComponent(userId)}/Items/${encodeURIComponent(itemId)}`,
-        { headers: this.headers(), serviceName: 'jellyfin' },
-      );
-      if (resp.ok) {
-        return (await resp.json()) as JellyfinItem & Record<string, unknown>;
-      }
-      if (resp.status === 401 || resp.status === 403 || resp.status === 404) {
-        await this.throwOnError(resp, 'item lookup', `Jellyfin item not found: ${itemId}`);
-      }
+    const itemUrl = userId
+      ? `${this.baseUrl}/Items/${encodeURIComponent(itemId)}?userId=${encodeURIComponent(userId)}`
+      : `${this.baseUrl}/Items/${encodeURIComponent(itemId)}`;
+    const resp = await fetchWithTimeout(itemUrl, {
+      headers: this.headers(),
+      serviceName: 'jellyfin',
+    });
+    if (resp.ok) {
+      return (await resp.json()) as JellyfinItem & Record<string, unknown>;
+    }
+    if (resp.status === 401 || resp.status === 403 || resp.status === 404) {
+      await this.throwOnError(resp, 'item lookup', `Jellyfin item not found: ${itemId}`);
     }
 
     const qs = new URLSearchParams({
       Ids: itemId,
       Fields:
-        'Path,ProviderIds,DateCreated,Overview,DisplayOrder,Genres,Tags,People,Studios,ExternalUrls,OriginalTitle',
+        'Path,ProviderIds,DateCreated,Overview,Genres,Tags,People,Studios,ExternalUrls,OriginalTitle',
     });
     const res = await fetchJson<{ Items: Array<JellyfinItem & Record<string, unknown>> }>(
       `${this.baseUrl}/Items?${qs.toString()}`,
@@ -349,7 +354,7 @@ export class HttpJellyfinConnector implements JellyfinConnector {
     const qs = new URLSearchParams({
       ParentId: parentId,
       Recursive: String(opts?.recursive ?? false),
-      Fields: 'Path,ProviderIds,DateCreated,Overview,DisplayOrder',
+      Fields: 'Path,ProviderIds,DateCreated,Overview',
       SortBy: 'ParentIndexNumber,IndexNumber,SortName',
       SortOrder: 'Ascending',
       Limit: String(opts?.limit ?? 100),

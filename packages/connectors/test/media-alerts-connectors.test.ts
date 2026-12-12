@@ -25,20 +25,25 @@ describe('Phase 4 connectors (Jellyfin, qBittorrent, ntfy, healthchecks)', () =>
     return `http://127.0.0.1:${addr.port}`;
   }
 
-  it('HttpJellyfinConnector authenticates via X-Emby-Token and reads health, sessions, and items', async () => {
+  it('HttpJellyfinConnector authenticates via Authorization MediaBrowser Token (not X-Emby-Token) and reads health, sessions, and items', async () => {
     let updatedPayload: Record<string, unknown> | undefined;
     let appliedPayload: Record<string, unknown> | undefined;
     let refreshQuery = '';
     const url = await startMockServer((req, res) => {
       if (req.url === '/health') {
+        expect(req.headers['authorization']).toBeUndefined();
+        expect(req.headers['x-emby-token']).toBeUndefined();
         res.writeHead(200);
         res.end('Healthy');
         return;
       }
-      expect(req.headers['x-emby-token']).toBe('jf-api-fixture');
+      expect(req.headers['authorization']).toBe('MediaBrowser Token="jf-api-fixture"');
+      expect(req.headers['x-emby-token']).toBeUndefined();
+      expect(req.headers['x-mediabrowser-token']).toBeUndefined();
+      expect(req.url).not.toContain('api_key=');
       if (req.url === '/System/Info') {
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ Id: 'jf-1', ServerName: 'homelab-jf', Version: '10.11.8' }));
+        res.end(JSON.stringify({ Id: 'jf-1', ServerName: 'homelab-jf', Version: '12.4.0' }));
         return;
       }
       if (req.url === '/Sessions') {
@@ -51,7 +56,7 @@ describe('Phase 4 connectors (Jellyfin, qBittorrent, ntfy, healthchecks)', () =>
         res.end(JSON.stringify([{ Id: 'u-admin', Policy: { IsAdministrator: true } }]));
         return;
       }
-      if (req.url === '/Users/u-admin/Items/s1') {
+      if (req.url === '/Items/s1?userId=u-admin') {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -66,7 +71,7 @@ describe('Phase 4 connectors (Jellyfin, qBittorrent, ntfy, healthchecks)', () =>
         );
         return;
       }
-      if (req.url === '/Users/u-admin/Items/missing-id') {
+      if (req.url === '/Items/missing-id?userId=u-admin') {
         res.writeHead(404);
         res.end();
         return;
@@ -117,7 +122,8 @@ describe('Phase 4 connectors (Jellyfin, qBittorrent, ntfy, healthchecks)', () =>
         });
         return;
       }
-      if (req.url?.startsWith('/Items')) {
+      if (req.url?.startsWith('/Items?')) {
+        expect(req.url).not.toContain('DisplayOrder');
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -131,9 +137,10 @@ describe('Phase 4 connectors (Jellyfin, qBittorrent, ntfy, healthchecks)', () =>
       res.end();
     });
 
-    const jf = new HttpJellyfinConnector({ url, apiKey: 'jf-api-fixture' });
+    // Trims surrounding whitespace/newlines without leaking or corrupting the Authorization header
+    const jf = new HttpJellyfinConnector({ url, apiKey: '  jf-api-fixture\n' });
     expect((await jf.getHealth()).ok).toBe(true);
-    expect((await jf.getSystemInfo()).Version).toBe('10.11.8');
+    expect((await jf.getSystemInfo()).Version).toBe('12.4.0');
     expect(await jf.getSessions()).toHaveLength(1);
     expect((await jf.searchItems({ searchTerm: 'Movie' })).Items).toHaveLength(1);
     expect((await jf.getItemChildren('s1', { recursive: true })).Items).toHaveLength(1);
@@ -155,6 +162,32 @@ describe('Phase 4 connectors (Jellyfin, qBittorrent, ntfy, healthchecks)', () =>
     expect(updatedPayload?.['ProviderIds']).toEqual({ Tmdb: '100', Tvdb: '200' });
 
     await expect(jf.getItem('missing-id')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('HttpJellyfinConnector rejects empty/malformed tokens and does not leak credentials on 401', async () => {
+    expect(
+      () => new HttpJellyfinConnector({ url: 'http://127.0.0.1:8096', apiKey: '   ' }),
+    ).toThrow(/missing or malformed/i);
+    try {
+      new HttpJellyfinConnector({ url: 'http://127.0.0.1:8096', apiKey: 'bad"secret' });
+      expect.fail('Expected malformed key error');
+    } catch (err) {
+      expect((err as Error).message).not.toContain('bad"secret');
+    }
+
+    const secretToken = 'jf-secret-should-not-leak-999';
+    const url = await startMockServer((_req, res) => {
+      res.writeHead(401, { 'www-authenticate': 'MediaBrowser' });
+      res.end('Unauthorized');
+    });
+    const jf = new HttpJellyfinConnector({ url, apiKey: secretToken });
+    try {
+      await jf.getSystemInfo();
+      expect.fail('Expected UPSTREAM_AUTH');
+    } catch (err) {
+      expect(err).toMatchObject({ code: 'UPSTREAM_AUTH' });
+      expect((err as Error).message).not.toContain(secretToken);
+    }
   });
 
   it('HttpQbittorrentConnector logs in, reuses SID cookie, and adds/controls/renames torrents', async () => {

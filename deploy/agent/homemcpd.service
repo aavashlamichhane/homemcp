@@ -9,6 +9,7 @@ Group=homemcp
 SupplementaryGroups=adm systemd-journal
 RuntimeDirectory=homemcpd
 RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
 UMask=0007
 Environment=NODE_ENV=production
 Environment=AGENT_SOCKET=/run/homemcpd/homemcpd.sock
