@@ -3,9 +3,9 @@
 set -Eeuo pipefail
 
 ADMIN_USER="${ADMIN_USER:-homelab}"
-STACKS_ROOT="${STACKS_ROOT:-/home/$ADMIN_USER/docker-containers}"
-MEDIA_ROOT="${MEDIA_ROOT:-/mnt/storage/media}"
-SHARE_ROOTS="${SHARE_ROOTS:-/mnt/storage/shares}"
+STACKS_ROOT="${STACKS_ROOT:-/srv/homelab/stacks}"
+MEDIA_ROOT="${MEDIA_ROOT:-/srv/homelab/media}"
+SHARE_ROOTS="${SHARE_ROOTS:-/srv/homelab/shares}"
 read -r -a SHARE_ARR <<< "$SHARE_ROOTS"
 
 if command -v setfacl >/dev/null 2>&1; then

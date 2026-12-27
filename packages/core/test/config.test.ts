@@ -2,7 +2,13 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
-import { parseConfigObject, parseDurationMs } from '../src/config.js';
+import {
+  auditConfigSecurity,
+  isPlaceholderSecret,
+  parseConfigObject,
+  parseDotEnv,
+  parseDurationMs,
+} from '../src/config.js';
 import { ConfigError } from '../src/errors.js';
 import { Redactor } from '../src/redact.js';
 
@@ -111,5 +117,89 @@ describe('config loader', () => {
     expect(parseDurationMs('15m')).toBe(900_000);
     expect(parseDurationMs('24h')).toBe(86_400_000);
     expect(parseDurationMs('8d')).toBe(691_200_000);
+  });
+
+  it('audits config security and flags placeholders, weak secrets, and insecure public URLs', () => {
+    const insecure = parseConfigObject(
+      {
+        server: { publicUrl: 'http://homemcp.example.com', allowedHosts: [] },
+        auth: {
+          mode: 'builtin',
+          issuer: 'http://homemcp.example.com',
+          owner: { name: 'Owner' },
+          secretKey: 'env:HOMEMCP_SECRET_KEY',
+        },
+        agent: { hmacSecret: 'env:HOMEMCPD_HMAC_SECRET' },
+        policy: { roots: { stacks: '/srv/stacks', media: '/srv/media' } },
+        modules: {
+          jellyfin: { url: 'http://192.0.2.10:8096', apiKey: 'env:JELLYFIN_API_KEY' },
+        },
+      },
+      {
+        HOMEMCP_SECRET_KEY: 'replace-with-64-hex-chars',
+        HOMEMCPD_HMAC_SECRET: 'short',
+        JELLYFIN_API_KEY: 'replace-with-jellyfin-api-key',
+      },
+    );
+
+    const issues = auditConfigSecurity(insecure);
+    const codes = new Set(issues.map((i) => i.code));
+    expect(codes.has('PLACEHOLDER_SECRET')).toBe(true);
+    expect(codes.has('WEAK_SECRET')).toBe(true);
+    expect(codes.has('INSECURE_PUBLIC_URL')).toBe(true);
+    expect(codes.has('INSECURE_ISSUER')).toBe(true);
+    expect(codes.has('EMPTY_ALLOWED_HOSTS')).toBe(true);
+    expect(codes.has('NO_PROTECTED_CONTAINERS')).toBe(true);
+    expect(codes.has('UNPROTECTED_AGENT_UNIT')).toBe(true);
+    expect(isPlaceholderSecret('replace-with-anything')).toBe(true);
+    expect(isPlaceholderSecret('a'.repeat(64))).toBe(false);
+  });
+
+  it('passes security audit on a hardened production config', () => {
+    const secure = parseConfigObject(
+      {
+        server: {
+          publicUrl: 'https://homemcp.example.com',
+          allowedHosts: ['homemcp.example.com'],
+        },
+        auth: {
+          mode: 'builtin',
+          issuer: 'https://homemcp.example.com',
+          owner: { name: 'Owner' },
+          secretKey: 'env:HOMEMCP_SECRET_KEY',
+        },
+        agent: { hmacSecret: 'env:HOMEMCPD_HMAC_SECRET' },
+        policy: {
+          protectedContainers: ['homemcp', 'homemcp-socket-proxy'],
+          protectedUnits: ['ssh.service', 'homemcpd.service'],
+          roots: { stacks: '/srv/stacks', media: '/srv/media' },
+        },
+        modules: {},
+      },
+      {
+        HOMEMCP_SECRET_KEY: 'a'.repeat(64),
+        HOMEMCPD_HMAC_SECRET: 'b'.repeat(64),
+      },
+    );
+
+    const issues = auditConfigSecurity(secure);
+    expect(issues).toEqual([]);
+  });
+
+  it('parses .env files safely including comments, export prefixes, and quotes', () => {
+    const parsed = parseDotEnv(`
+# comment line
+HOMEMCP_SECRET_KEY=abc123
+export HOMEMCPD_HMAC_SECRET="quoted-value"
+SINGLE='single-quoted'
+EMPTY=
+INVALID LINE WITHOUT EQUALS
+`);
+    expect(parsed).toEqual({
+      HOMEMCP_SECRET_KEY: 'abc123',
+      HOMEMCPD_HMAC_SECRET: 'quoted-value',
+      SINGLE: 'single-quoted',
+      EMPTY: '',
+    });
   });
 });

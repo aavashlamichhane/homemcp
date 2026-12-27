@@ -1,6 +1,6 @@
 # homemcp
 
-A **security-first, authenticated MCP (Model Context Protocol) server** for inspecting and safely managing a Linux home server from Claude, ChatGPT, Gemini CLI, or custom agents.
+A **security-first, authenticated MCP (Model Context Protocol) server** for inspecting and safely managing a Linux home server from Claude Code, Cursor, VS Code Copilot, Claude Desktop, ChatGPT, Antigravity, or custom agents.
 
 Designed from the ground up around **least privilege, typed host verbs, plan-confirm mutations, WebAuthn step-up authentication, and centralized secret redaction** — never raw shell execution over MCP.
 
@@ -10,7 +10,7 @@ Designed from the ground up around **least privilege, typed host verbs, plan-con
 
 ```mermaid
 flowchart LR
-  Client["MCP Client (Claude / ChatGPT / CLI)"] -->|"OAuth 2.1 + PKCE / PAT (HTTPS)"| Gateway["homemcp Gateway (Unprivileged Container)"]
+  Client["MCP Client (Claude / Cursor / Copilot / CLI)"] -->|"OAuth 2.1 + PKCE / PAT (HTTPS)"| Gateway["homemcp Gateway (Unprivileged Container)"]
   Gateway -->|"HTTP / API"| Proxy["Docker Socket Proxy (Read-Only + Minimal)"]
   Gateway -->|"HMAC + Timestamp Unix Socket"| Agent["homemcpd Host Agent (Systemd Service)"]
   Agent -->|"Typed Verbs & Allowlisted Sudo"| Host["Linux Host / Restic / Systemd / Compose"]
@@ -28,7 +28,7 @@ flowchart LR
 
 ## Capabilities Overview
 
-**141 tools across 15 toolsets**, **9 MCP resources**, and **8 workflow prompts** ([full generated reference](docs/tools.md) · [detailed feature catalog](docs/features.md)):
+**141 tools across 15 toolsets**, **9 MCP resources**, and **14 workflow prompts** ([full generated reference](docs/tools.md) · [detailed feature catalog](docs/features.md)):
 
 | Toolset       | Tools | Tiers      | Summary                                                                                                                                                              |
 | ------------- | ----- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -50,17 +50,6 @@ flowchart LR
 
 ---
 
-## Encrypted Backups & Vaultwarden Backup Management
-
-Backups use **Restic** (client-side AES-256 encryption) stored in an S3-compatible bucket (such as Cloudflare R2), keeping all encryption keys and bucket secrets isolated in `0600 root:root` files outside the MCP gateway:
-
-- **7 targeted backup sets** (`vaultwarden`, `configs`, `npm`, `navidrome`, `system`, `jellyfin`, `userdata`) archive consistent SQLite `.backup` copies and critical configuration while excluding huge regenerable media/cache directories.
-- **Dedicated Vaultwarden backup management (`vaultwarden_backup_*`)**: inspect RPO freshness (`vaultwarden_backup_status`), browse snapshots (`vaultwarden_backup_snapshots`), trigger backups (`vaultwarden_backup_run`), run automated SQLite `PRAGMA integrity_check` + cipher count parity tests (`vaultwarden_backup_test`), plan & apply retention pruning (`vaultwarden_backup_prune_plan` / `vaultwarden_backup_prune_apply`), and stage manual recoveries safely without touching live data (`vaultwarden_backup_restore_staging`).
-
-Read [docs/backups.md](docs/backups.md) and [docs/runbooks/restore-vaultwarden.md](docs/runbooks/restore-vaultwarden.md) for details.
-
----
-
 ## Quick Start (60 Seconds in Mock Mode)
 
 Run everything locally against realistic stateful fixtures without touching any server:
@@ -69,10 +58,13 @@ Run everything locally against realistic stateful fixtures without touching any 
 pnpm install
 pnpm build
 
-# Verify unit/integration tests, deterministic evals, and secret scanner
+# Verify unit/integration tests, 40-task deterministic evals, and secret/privacy scanner
 pnpm test
 pnpm eval
 pnpm check:secrets
+
+# Run diagnostics across all mock connectors
+node packages/gateway/dist/cli.js doctor --mock
 
 # Start gateway in mock stdio mode (for Claude Desktop / MCP Inspector)
 node packages/gateway/dist/cli.js serve --transport stdio --mock
@@ -86,13 +78,49 @@ node packages/gateway/dist/cli.js serve --transport http --mock
 
 ---
 
-## Production Deployment Summary
+## Production Onboarding & Deployment
 
-1. **Host Agent (`homemcpd`):** Build the agent release (`deploy/agent/build-release.sh`) and install step-by-step scripts under `deploy/agent/` (`install-p1.sh` read-only baseline -> `install-p4.sh` backup -> `install-p5.sh` docker/systemd -> `install-p6.sh` stacks/files).
-2. **Gateway Container (`deploy/gateway/`):** Copy `examples/homemcp.config.example.yaml` and `deploy/gateway/.env.example`, set `HOMEMCP_SECRET_KEY` and `HOMEMCPD_HMAC_SECRET`, and launch via `deploy/gateway/deploy.sh`.
-3. **Bootstrap Owner Identity:** Run `docker exec -it homemcp node /app/dist/cli.js auth bootstrap --config /config/homemcp.config.yaml` to enroll a WebAuthn passkey, TOTP backup, and offline recovery codes.
+1. **Scaffold Config & Secrets (`homemcp init`):**
+   ```bash
+   node packages/gateway/dist/cli.js init --dir /opt/homemcp/gateway --profile standard
+   node packages/gateway/dist/cli.js config validate \
+     --config /opt/homemcp/gateway/config/homemcp.config.yaml \
+     --env-file /opt/homemcp/gateway/.env \
+     --strict
+   ```
+   Generates `homemcp.config.yaml`, a `0600` `.env` with fresh 256-bit random keys, and a matching `agent.yaml`.
+2. **Install Host Agent (`homemcpd`, Linux `x86_64` & `arm64`):**
+   Build or download the agent release (`deploy/agent/build-release.sh`), extract to `/opt/homemcp/agent/`, and run the unified profile installer:
+   ```bash
+   sudo bash deploy/agent/install.sh --profile read-only --agent-config /opt/homemcp/gateway/agent.yaml
+   ```
+   Upgrade progressively (`--profile backup`, `--profile ops`, or `--profile full`) only when needed.
+3. **Start Hardened Gateway Container (`deploy/gateway/`):**
+   Copy `deploy/gateway/docker-compose.yml` (pulls your published multi-arch container image or builds locally via `docker-compose.override.example.yml`, binding `127.0.0.1:8790` out of the box) and run `deploy/gateway/deploy.sh`.
+4. **Enroll Passkey & Verify:**
+   ```bash
+   docker exec -it homemcp node /app/dist/cli.js auth bootstrap --config /config/homemcp.config.yaml
+   docker exec -it homemcp node /app/dist/cli.js doctor --config /config/homemcp.config.yaml
+   ```
 
 Full step-by-step instructions are in [docs/deployment.md](docs/deployment.md), [docs/auth.md](docs/auth.md), and [docs/clients.md](docs/clients.md).
+
+---
+
+## First-Party Agent Skill (`SKILL.md`)
+
+This repository ships a ready-to-use Agent Skill in [`skills/homemcp/`](skills/homemcp/SKILL.md) compatible with Claude Code, Cursor, VS Code Copilot, Codex CLI, Antigravity, and skill marketplaces.
+
+- **Use directly from this repo:** copy `skills/homemcp/` into your agent's skills directory (e.g. `.claude/skills/homemcp/` or `.agents/skills/homemcp/`).
+- **Build a verified distributable zip:** run `pnpm skill:package` to run the secret/privacy scanner and output `dist-release/homemcp-skill-v<version>.zip` + `.sha256`.
+
+---
+
+## Encrypted Backups & Vaultwarden Backup Management
+
+Backups use **Restic** (client-side AES-256 encryption) stored in an S3-compatible bucket (such as Cloudflare R2), keeping all encryption keys and bucket secrets isolated in `0600 root:root` files outside the MCP gateway. A generic reference wrapper script ships at [`deploy/agent/homemcp-backup.example.sh`](deploy/agent/homemcp-backup.example.sh).
+
+Read [docs/backups.md](docs/backups.md) and [docs/runbooks/restore-vaultwarden.md](docs/runbooks/restore-vaultwarden.md) for details.
 
 ---
 
@@ -100,13 +128,14 @@ Full step-by-step instructions are in [docs/deployment.md](docs/deployment.md), 
 
 | Path                                                   | Description                                                                                                                                                            |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`packages/core`](packages/core/README.md)             | Shared types, error model (`HomemcpError`), tier/scope rules, centralized redactor, YAML config loader, Compose policy validator, path confinement                     |
+| [`packages/core`](packages/core/README.md)             | Shared types, error model (`HomemcpError`), tier/scope rules, centralized redactor, YAML config loader & security auditor, Compose policy validator, path confinement  |
 | [`packages/connectors`](packages/connectors/README.md) | Typed HTTP/API clients for Docker, NPM, Cloudflare, Subsonic/Navidrome, NaviLoad, Jellyfin, qBittorrent, Jackett, Vaultwarden, `ntfy`, Healthchecks.io, and `homemcpd` |
 | [`packages/agent`](packages/agent/README.md)           | Privileged Linux host daemon (`homemcpd`): HMAC socket server, binary allowlist runner, and strict Zod-validated host verbs                                            |
-| [`packages/gateway`](packages/gateway/README.md)       | MCP server (`stdio` / HTTP), OAuth 2.1 + WebAuthn + PAT auth server, SQLite job/plan/alert stores, background watcher, and all 15 tool modules                         |
+| [`packages/gateway`](packages/gateway/README.md)       | MCP server (`stdio` / HTTP), OAuth 2.1 + WebAuthn + PAT auth server, onboarding CLI (`init`, `config validate`, `doctor`), SQLite stores, and all 15 tool modules      |
 | [`packages/mock`](packages/mock/README.md)             | Stateful in-memory fixtures, `MockExecutor`, and mock HTTP connectors for zero-risk local testing and CI evals                                                         |
+| [`skills/homemcp`](skills/homemcp/SKILL.md)            | First-party Agent Skill (`SKILL.md`, setup references, and client config templates for Claude Code, Cursor, Copilot, Desktop, and Antigravity)                         |
 | [`templates`](templates/README.md)                     | Curated Compose service templates (`actual-budget`, `homepage`, `it-tools`, `ntfy`, `searxng`, `shlink`, `uptime-kuma`)                                                |
-| [`deploy`](deploy/README.md)                           | Systemd units, sudoers rules, staged host installer scripts, and hardened gateway Dockerfile/Compose                                                                   |
+| [`deploy`](deploy/README.md)                           | Systemd units, sudoers rules, unified `x86_64`/`arm64` host installer, example backup wrapper, and hardened gateway Dockerfile/Compose                                 |
 | [`evals`](evals/README.md)                             | Deterministic 40-task functional, security, safety, and prompt-injection evaluation suite                                                                              |
 | [`docs`](docs/architecture.md)                         | Architecture, threat model, auth, backup guide, feature catalog, client setup, runbooks, and auto-generated tool docs                                                  |
 
@@ -115,11 +144,11 @@ Full step-by-step instructions are in [docs/deployment.md](docs/deployment.md), 
 ## Documentation Index
 
 - [Architecture Overview](docs/architecture.md) · [Threat Model](docs/threat-model.md) · [Security Policy](SECURITY.md)
-- [Authentication (OAuth 2.1, Passkeys, PATs)](docs/auth.md) · [Connecting MCP Clients](docs/clients.md)
+- [Authentication (OAuth 2.1, Passkeys, PATs)](docs/auth.md) · [Connecting MCP Clients](docs/clients.md) · [Agent Skill](skills/homemcp/SKILL.md)
 - [Encrypted Backups & Vaultwarden Backups](docs/backups.md) · [Full Feature Catalog](docs/features.md) · [Auto-Generated Tool Reference](docs/tools.md)
-- [Production Deployment](docs/deployment.md) · [Evaluations](docs/evals.md) · [Contributing](CONTRIBUTING.md)
+- [Production Deployment](docs/deployment.md) · [Evaluations](docs/evals.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 - **Operational Runbooks:** [Restore Vaultwarden](docs/runbooks/restore-vaultwarden.md) · [Rotate Tunnel Token](docs/runbooks/rotate-tunnel-token.md) · [Add Service](docs/runbooks/add-service.md) · [Disk Full](docs/runbooks/disk-full.md) · [Break-Glass Recovery](docs/runbooks/break-glass.md)
 
 ## License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE) · See [NOTICE](NOTICE) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

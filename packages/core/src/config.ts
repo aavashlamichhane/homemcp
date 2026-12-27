@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import * as z from 'zod/v4';
 import { ConfigError } from './errors.js';
@@ -346,4 +346,210 @@ export function parseDurationMs(expr: string): number {
   const unit = m[2]!.toLowerCase();
   const mult = unit === 's' ? 1000 : unit === 'm' ? 60_000 : unit === 'h' ? 3_600_000 : 86_400_000;
   return num * mult;
+}
+
+export interface ConfigSecurityIssue {
+  severity: 'error' | 'warning';
+  code: string;
+  path: string;
+  message: string;
+}
+
+const PLACEHOLDER_SECRET_RE =
+  /^(?:replace[-_]?with[-_].*|changeme|change[-_]?me|your[-_].*|example[-_].*|todo|xxx+|placeholder)$/i;
+
+export function isPlaceholderSecret(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  if (PLACEHOLDER_SECRET_RE.test(trimmed)) return true;
+  if (trimmed.toLowerCase().includes('replace-with-')) return true;
+  return false;
+}
+
+function isLocalhostUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    return u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '::1';
+  } catch {
+    return false;
+  }
+}
+
+export function auditConfigSecurity(
+  config: HomemcpConfig,
+  opts?: { allowInsecureLocal?: boolean | undefined },
+): ConfigSecurityIssue[] {
+  const issues: ConfigSecurityIssue[] = [];
+  const allowLocal = opts?.allowInsecureLocal ?? false;
+  const isDevMode = config.auth.mode === 'dev';
+
+  if (isPlaceholderSecret(config.auth.secretKey)) {
+    issues.push({
+      severity: 'error',
+      code: 'PLACEHOLDER_SECRET',
+      path: 'auth.secretKey',
+      message:
+        'auth.secretKey looks like an unreplaced placeholder; generate 32+ random bytes (e.g. openssl rand -hex 32).',
+    });
+  } else if (!isDevMode && config.auth.secretKey.length < 32) {
+    issues.push({
+      severity: 'error',
+      code: 'WEAK_SECRET',
+      path: 'auth.secretKey',
+      message: 'auth.secretKey must be at least 32 characters in non-dev mode.',
+    });
+  }
+
+  if (isPlaceholderSecret(config.agent.hmacSecret)) {
+    issues.push({
+      severity: 'error',
+      code: 'PLACEHOLDER_SECRET',
+      path: 'agent.hmacSecret',
+      message:
+        'agent.hmacSecret looks like an unreplaced placeholder; generate 32+ random bytes shared with homemcpd.',
+    });
+  } else if (!isDevMode && config.agent.hmacSecret.length < 32) {
+    issues.push({
+      severity: 'error',
+      code: 'WEAK_SECRET',
+      path: 'agent.hmacSecret',
+      message: 'agent.hmacSecret must be at least 32 characters in non-dev mode.',
+    });
+  }
+
+  const publicUrlIsLocal = isLocalhostUrl(config.server.publicUrl);
+  if (!config.server.publicUrl.startsWith('https://') && !(allowLocal && publicUrlIsLocal)) {
+    issues.push({
+      severity: publicUrlIsLocal ? 'warning' : 'error',
+      code: 'INSECURE_PUBLIC_URL',
+      path: 'server.publicUrl',
+      message:
+        'server.publicUrl must use https:// for remote deployments (required for WebAuthn passkeys and OAuth 2.1).',
+    });
+  }
+
+  const issuerIsLocal = isLocalhostUrl(config.auth.issuer);
+  if (!config.auth.issuer.startsWith('https://') && !(allowLocal && issuerIsLocal)) {
+    issues.push({
+      severity: issuerIsLocal ? 'warning' : 'error',
+      code: 'INSECURE_ISSUER',
+      path: 'auth.issuer',
+      message: 'auth.issuer must use https:// for remote deployments.',
+    });
+  }
+
+  if (isDevMode && !publicUrlIsLocal) {
+    issues.push({
+      severity: 'error',
+      code: 'DEV_AUTH_ON_PUBLIC_URL',
+      path: 'auth.mode',
+      message: 'auth.mode "dev" must never be used with a non-localhost server.publicUrl.',
+    });
+  }
+
+  if (config.server.trustProxy && config.server.allowedHosts.length === 0) {
+    issues.push({
+      severity: 'warning',
+      code: 'EMPTY_ALLOWED_HOSTS',
+      path: 'server.allowedHosts',
+      message:
+        'server.allowedHosts is empty while trustProxy is enabled; specify your exact hostname(s) to prevent Host-header spoofing.',
+    });
+  }
+
+  const moduleSecrets: Array<{ path: string; value: string | undefined }> = [
+    { path: 'modules.network.npm.password', value: config.modules.network?.npm?.password },
+    {
+      path: 'modules.network.cloudflare.apiToken',
+      value: config.modules.network?.cloudflare?.apiToken,
+    },
+    { path: 'modules.navidrome.password', value: config.modules.navidrome?.password },
+    { path: 'modules.naviload.token', value: config.modules.naviload?.token },
+    { path: 'modules.jellyfin.apiKey', value: config.modules.jellyfin?.apiKey },
+    { path: 'modules.qbittorrent.password', value: config.modules.qbittorrent?.password },
+    { path: 'modules.jackett.apiKey', value: config.modules.jackett?.apiKey },
+    { path: 'modules.alerts.ntfy.url', value: config.modules.alerts?.ntfy?.url },
+  ];
+
+  for (const item of moduleSecrets) {
+    if (item.value !== undefined && isPlaceholderSecret(item.value)) {
+      issues.push({
+        severity: 'error',
+        code: 'PLACEHOLDER_SECRET',
+        path: item.path,
+        message: `${item.path} contains a placeholder value; set a real credential or remove the unused module.`,
+      });
+    }
+  }
+
+  if (config.policy.protectedContainers.length === 0) {
+    issues.push({
+      severity: 'warning',
+      code: 'NO_PROTECTED_CONTAINERS',
+      path: 'policy.protectedContainers',
+      message:
+        'policy.protectedContainers is empty; protect critical containers such as homemcp, homemcp-socket-proxy, and your reverse proxy/tunnel.',
+    });
+  }
+
+  if (!config.policy.protectedUnits.includes('homemcpd.service')) {
+    issues.push({
+      severity: 'warning',
+      code: 'UNPROTECTED_AGENT_UNIT',
+      path: 'policy.protectedUnits',
+      message: 'policy.protectedUnits should include "homemcpd.service" and "ssh.service".',
+    });
+  }
+
+  return issues;
+}
+
+export function parseDotEnv(content: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const rawLine of content.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const withoutExport = trimmed.startsWith('export ') ? trimmed.slice(7).trim() : trimmed;
+    const eqIdx = withoutExport.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = withoutExport.slice(0, eqIdx).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+    let val = withoutExport.slice(eqIdx + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
+      (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
+    ) {
+      val = val.slice(1, -1);
+    }
+    out[key] = val;
+  }
+  return out;
+}
+
+export async function auditEnvFilePermissions(filePath: string): Promise<ConfigSecurityIssue[]> {
+  if (process.platform === 'win32') return [];
+  try {
+    const st = await stat(filePath);
+    const mode = st.mode & 0o777;
+    if ((mode & 0o077) !== 0) {
+      return [
+        {
+          severity: 'error',
+          code: 'INSECURE_ENV_PERMISSIONS',
+          path: filePath,
+          message: `Env file ${filePath} has mode 0${mode.toString(8)}; restrict to 0600 (chmod 600 ${filePath}).`,
+        },
+      ];
+    }
+  } catch (err) {
+    return [
+      {
+        severity: 'warning',
+        code: 'ENV_FILE_STAT_FAILED',
+        path: filePath,
+        message: `Could not inspect permissions of ${filePath}: ${err instanceof Error ? err.message : 'unknown error'}`,
+      },
+    ];
+  }
+  return [];
 }

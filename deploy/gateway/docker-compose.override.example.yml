@@ -1,0 +1,15 @@
+# Copy to `docker-compose.override.yml` (git-ignored) to attach existing external
+# networks (such as a reverse proxy or Cloudflare Tunnel) or customize ports.
+services:
+  homemcp:
+    # Uncomment to attach your existing tunnel or reverse-proxy Docker networks:
+    # networks:
+    #   - homemcp_internal
+    #   - cloudflared_default
+    #   - proxy
+
+# networks:
+#   cloudflared_default:
+#     external: true
+#   proxy:
+#     external: true

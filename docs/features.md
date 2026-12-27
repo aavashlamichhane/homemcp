@@ -1,6 +1,6 @@
 # Feature Catalog & Capabilities
 
-`homemcp` exposes **141 MCP tools across 15 toolsets**, **9 MCP resources**, and **8 workflow prompts**, protected by OAuth 2.1 + PKCE, WebAuthn passkeys, risk tiers (`T0`–`T3`), strict Compose policy, and centralized secret redaction.
+`homemcp` exposes **141 MCP tools across 15 toolsets**, **9 MCP resources**, and **14 workflow prompts**, protected by OAuth 2.1 + PKCE, WebAuthn passkeys, risk tiers (`T0`–`T3`), strict Compose policy, and centralized secret redaction.
 
 For an auto-generated, schema-exact table of every tool, resource URI, and prompt, see [docs/tools.md](./tools.md).
 

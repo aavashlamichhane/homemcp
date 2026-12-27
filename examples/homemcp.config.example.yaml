@@ -1,9 +1,15 @@
+# homemcp gateway configuration example
+# Copy to /opt/homemcp/gateway/config/homemcp.config.yaml (or run `homemcp init`).
+# All secrets MUST use `env:VAR_NAME` references supplied via a 0600 `.env` file.
+# Remove or comment out any optional `modules.*` block you do not run.
+
 server:
   publicUrl: https://homemcp.example.com
   mcpPath: /mcp
   listen: 0.0.0.0:8790
   allowedHosts: [homemcp.example.com]
   trustProxy: true
+  # Enable only the toolsets you actually use.
   toolsets:
     [
       core,
@@ -43,7 +49,7 @@ agent:
 policy:
   protectedContainers:
     - cloudflared-*
-    - nginx-pm-app-1
+    - nginx-proxy-manager
     - homemcp
     - homemcp-socket-proxy
     - vaultwarden
@@ -52,19 +58,19 @@ policy:
     - tailscaled.service
     - homemcpd.service
   allowedUnits:
-    - qbittorrent-nox@homelab.service
+    - qbittorrent-nox.service
     - jackett.service
     - smbd.service
     - nmbd.service
     - tailscaled.service
   roots:
-    stacks: /home/homelab/docker-containers
+    stacks: /srv/homelab/stacks
     extraStackRoots:
-      - /home/homelab/projects
-    media: /mnt/storage/media
+      - /srv/homelab/projects
+    media: /srv/homelab/media
     shares:
-      - /mnt/storage/samba/shared
-      - /mnt/storage/filebrowser
+      - /srv/homelab/shares/public
+      - /srv/homelab/shares/filebrowser
   compose:
     allow:
       jellyfin:
@@ -79,6 +85,8 @@ policy:
 modules:
   docker:
     socketProxy: http://homemcp-socket-proxy:2375
+
+  # Optional: Nginx Proxy Manager + Cloudflare Tunnel/DNS exposure sagas
   network:
     npm:
       url: http://192.0.2.10:81
@@ -90,13 +98,17 @@ modules:
       apiToken: env:CF_API_TOKEN
       zones: [example.com]
       originService: http://192.0.2.10
+
+  # Optional: HTTP/HTTPS health probes for arbitrary self-hosted web apps
   apps:
     checks:
       - { name: filebrowser, url: http://192.0.2.10:8081/health }
-      - { name: naviload, url: http://192.0.2.10:8085/healthz }
+      - { name: homepage, url: http://192.0.2.10:3000/api/healthcheck }
+
+  # Optional: Restic encrypted backup status & recovery management
   backup:
     statusDir: /var/lib/homemcp/backup
-    budgetBytes: 7000000000
+    budgetBytes: 10000000000
     sets:
       vaultwarden: { rpo: 24h }
       navidrome: { rpo: 48h }
@@ -105,36 +117,50 @@ modules:
       system: { rpo: 48h }
       jellyfin: { rpo: 8d }
       userdata: { rpo: 8d }
+
+  # Optional: Vaultwarden health & backup management
   vaultwarden:
     url: http://192.0.2.10:8082
     container: vaultwarden
     publicUrl: https://vw.example.com
+
+  # Optional: Navidrome / Subsonic music library
   navidrome:
     url: http://192.0.2.10:4533
     user: env:NAVIDROME_USER
     password: env:NAVIDROME_PASSWORD
+
+  # Optional: NaviLoad YouTube-to-Navidrome downloader
   naviload:
     url: http://192.0.2.10:8085
     token: env:NAVILOAD_TOKEN
+
+  # Optional: Jellyfin media server
   jellyfin:
     url: http://192.0.2.10:8096
     apiKey: env:JELLYFIN_API_KEY
     pathMappings:
       - containerPrefix: /media
-        hostPrefix: /mnt/storage/media/jellyfin
+        hostPrefix: /srv/homelab/media/jellyfin
+
+  # Optional: qBittorrent download client
   qbittorrent:
     url: http://192.0.2.10:8080
     user: env:QBIT_USER
     password: env:QBIT_PASSWORD
     categories:
-      movies: /mnt/storage/media/jellyfin/movies
-      series: /mnt/storage/media/jellyfin/series
-      anime: /mnt/storage/media/jellyfin/anime
+      movies: /srv/homelab/media/jellyfin/movies
+      series: /srv/homelab/media/jellyfin/series
+      anime: /srv/homelab/media/jellyfin/anime
+
+  # Optional: Jackett torrent indexer aggregator
   jackett:
     url: http://192.0.2.10:9117
     apiKey: env:JACKETT_API_KEY
     defaultTimeoutSeconds: 55
     excludeIndexers: []
+
+  # Optional: ntfy push alerts & Healthchecks.io dead-man switch
   alerts:
     ntfy:
       url: env:NTFY_URL

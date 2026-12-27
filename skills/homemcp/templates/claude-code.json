@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "homemcp-ops": {
+      "type": "http",
+      "url": "https://homemcp.example.com/mcp/core,system,docker,alerts"
+    },
+    "homemcp-backups": {
+      "type": "http",
+      "url": "https://homemcp.example.com/mcp/core,backup,vaultwarden"
+    }
+  }
+}

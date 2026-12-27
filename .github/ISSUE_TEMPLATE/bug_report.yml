@@ -1,0 +1,36 @@
+name: Bug Report
+description: Report a bug in homemcp gateway, homemcpd host agent, connectors, or docs
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy reminder:** Never paste real `.env` files, API tokens, passkey data, private domains, or personal IPs. Use placeholders such as `homemcp.example.com` and `192.0.2.10`.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Commands, tool calls, or mock-mode reproduction steps.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: 'e.g. Ubuntu 24.04 arm64, Node 24, Docker Compose v2, Claude Code'
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted logs / doctor output
+      description: Output of `homemcp doctor` or relevant logs with all secrets/hostnames redacted.
+      render: text

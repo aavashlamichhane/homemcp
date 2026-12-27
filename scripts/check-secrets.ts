@@ -21,7 +21,19 @@ const DENIED_TOKEN_HASHES = new Set([
   '3a5ccd9cf159baae',
   'c58b232f0aa1e251',
   'c3da830da769bd8f',
+  'c86991013ffe73d5',
+  '67ba9a7a922f3037',
 ]);
+
+const PRIVACY_LEAK_PATTERNS: ReadonlyArray<{ name: string; regex: RegExp }> = [
+  { name: 'Private LAN IPv4 (192.168.x.x)', regex: /\b192\.168\.\d{1,3}\.\d{1,3}\b/ },
+  { name: 'Private LAN IPv4 (10.x.x.x)', regex: /\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/ },
+  {
+    name: 'Personal email address',
+    regex:
+      /\b[A-Za-z0-9._%+-]+@(?:gmail|yahoo|outlook|hotmail|proton|protonmail|icloud)\.[a-z]{2,}\b/i,
+  },
+];
 
 function containsDeniedPersonalToken(line: string): boolean {
   const lower = line.toLowerCase();
@@ -32,7 +44,7 @@ function containsDeniedPersonalToken(line: string): boolean {
     if (DENIED_TOKEN_HASHES.has(h)) return true;
     // Also check composite words (e.g., concatenated handle+surname)
     for (let i = 0; i <= tok.length - 6; i++) {
-      for (const len of [6, 8, 10, 11]) {
+      for (const len of [6, 8, 9, 10, 11]) {
         if (i + len <= tok.length) {
           const sub = tok.slice(i, i + len);
           const sh = createHash('sha256').update(sub).digest('hex').slice(0, 16);
@@ -49,10 +61,17 @@ function main(): void {
     .split(/\r?\n/)
     .map((s) => s.trim())
     .filter(Boolean);
+  const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard'], {
+    encoding: 'utf8',
+  })
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const filesToScan = [...new Set([...tracked, ...untracked])];
 
   const findings: string[] = [];
 
-  for (const rel of tracked) {
+  for (const rel of filesToScan) {
     const isSyntheticTestFile =
       rel.includes('/test/') || rel === 'evals/tasks.yaml' || rel === '.gitleaks.toml';
     let content = '';
@@ -73,6 +92,11 @@ function main(): void {
             findings.push(`${rel}:${idx + 1} matches secret pattern "${p.name}"`);
           }
         }
+        for (const p of PRIVACY_LEAK_PATTERNS) {
+          if (p.regex.test(line)) {
+            findings.push(`${rel}:${idx + 1} matches privacy pattern "${p.name}"`);
+          }
+        }
       }
     });
   }
@@ -84,7 +108,7 @@ function main(): void {
     process.exit(1);
   }
   process.stdout.write(
-    `Secret/privacy scan passed across ${tracked.length} tracked files (0 findings).\n`,
+    `Secret/privacy scan passed across ${filesToScan.length} files (0 findings).\n`,
   );
 }
 

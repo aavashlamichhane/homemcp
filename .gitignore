@@ -2,6 +2,7 @@
 /PLAN.md
 /ops/
 /dev/
+docker-compose.override.yml
 *.bak-*
 *.enc
 
@@ -18,6 +19,7 @@
 # Build, dependencies, data
 node_modules/
 dist/
+dist-release/
 build/
 coverage/
 *.tsbuildinfo

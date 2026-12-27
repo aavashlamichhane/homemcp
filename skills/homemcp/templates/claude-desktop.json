@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "homemcp-mock": {
+      "command": "node",
+      "args": [
+        "/path/to/homemcp/packages/gateway/dist/cli.js",
+        "serve",
+        "--transport",
+        "stdio",
+        "--mock"
+      ]
+    }
+  }
+}

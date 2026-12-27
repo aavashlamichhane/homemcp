@@ -9,7 +9,7 @@ export function registerAppsModule(deps: GatewayDeps): void {
     toolset: 'apps',
     tier: 'T0',
     description:
-      'Runs configured HTTP health checks against self-hosted web apps (e.g., filebrowser, naviload, wordchain, browser-savepoint). Read-only. Example: apps_health().',
+      'Runs configured HTTP health checks against self-hosted web apps (e.g., filebrowser, homepage, uptime-kuma). Read-only. Example: apps_health().',
     annotations: {
       title: 'Self-Hosted Apps Health',
       readOnlyHint: true,

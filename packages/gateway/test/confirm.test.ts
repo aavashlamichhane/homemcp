@@ -27,8 +27,8 @@ describe('Phase 5 PlanManager, ConfirmationGate, and SagaRunner', () => {
     const expired = plans.createPlan({
       tool: 'docker_update_service',
       tier: 'T2',
-      payload: { service: 'wordchain' },
-      summary: 'Update wordchain',
+      payload: { service: 'uptime-kuma' },
+      summary: 'Update uptime-kuma',
       diff: '-old\n+new',
       sideEffects: ['Recreates container'],
       rollback: ['Restore prior digest'],
@@ -40,8 +40,8 @@ describe('Phase 5 PlanManager, ConfirmationGate, and SagaRunner', () => {
     const p2 = plans.createPlan({
       tool: 'docker_update_service',
       tier: 'T2',
-      payload: { service: 'wordchain' },
-      summary: 'Update wordchain',
+      payload: { service: 'uptime-kuma' },
+      summary: 'Update uptime-kuma',
       diff: '-old\n+new',
       sideEffects: ['Recreates container'],
       rollback: ['Restore prior digest'],
@@ -61,8 +61,8 @@ describe('Phase 5 PlanManager, ConfirmationGate, and SagaRunner', () => {
     const p3 = plans.createPlan({
       tool: 'docker_update_service',
       tier: 'T2',
-      payload: { service: 'wordchain' },
-      summary: 'Update wordchain',
+      payload: { service: 'uptime-kuma' },
+      summary: 'Update uptime-kuma',
       diff: '-old\n+new',
       sideEffects: [],
       rollback: [],

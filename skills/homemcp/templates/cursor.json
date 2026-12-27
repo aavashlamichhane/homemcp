@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "homemcp": {
+      "url": "https://homemcp.example.com/mcp/core,system,docker,stacks,alerts"
+    }
+  }
+}

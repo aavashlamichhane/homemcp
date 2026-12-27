@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { parse as parseYaml } from 'yaml';
-import { Redactor, type ComposePolicyAllowEntry } from '@homemcp/core';
+import { isPlaceholderSecret, Redactor, type ComposePolicyAllowEntry } from '@homemcp/core';
 import { AGENT_ALLOWED_BINARIES, ExecaCommandRunner } from './exec.js';
 import { VerbRegistry } from './registry.js';
 import { startAgentServer } from './server.js';
@@ -43,8 +43,11 @@ async function main(): Promise<void> {
   const hmacSecret = (
     process.env['AGENT_HMAC_SECRET'] ?? (await readFile(hmacFile, 'utf8'))
   ).trim();
-  if (!hmacSecret) {
-    throw new Error('AGENT_HMAC_SECRET is empty');
+  if (!hmacSecret || isPlaceholderSecret(hmacSecret)) {
+    throw new Error('AGENT_HMAC_SECRET is missing or still set to a placeholder value');
+  }
+  if (hmacSecret.length < 32) {
+    throw new Error('AGENT_HMAC_SECRET must be at least 32 characters');
   }
 
   let fileCfg: AgentFileConfig = {};
@@ -73,8 +76,10 @@ async function main(): Promise<void> {
     runner,
     protectedContainers: fileCfg.protectedContainers ?? [
       'cloudflared-*',
+      'nginx-proxy-manager',
       'nginx-pm-app-1',
       'homemcp',
+      'homemcp-socket-proxy',
       'vaultwarden',
     ],
     protectedUnits: fileCfg.protectedUnits ?? [
@@ -87,7 +92,7 @@ async function main(): Promise<void> {
   });
   registerStacksFilesWriteVerbs(registry, {
     runner,
-    stacksRoot: fileCfg.stackRoots?.[0] ?? '/home/homelab/docker-containers',
+    stacksRoot: fileCfg.stackRoots?.[0] ?? '/srv/homelab/stacks',
     extraStackRoots: (fileCfg.stackRoots ?? []).slice(1),
     allowedFileRoots: fileCfg.fileRoots ?? [],
     mediaRoot: fileCfg.mediaRoot ?? '/mnt/storage/media',

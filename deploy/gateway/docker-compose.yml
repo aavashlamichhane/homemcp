@@ -1,5 +1,7 @@
 # Hardened homemcp gateway + read-only docker-socket-proxy stack.
-# Place at /opt/homemcp/gateway/docker-compose.yml with .env (0600) and config/homemcp.config.yaml.
+# Works standalone out of the box (bound to 127.0.0.1:${HOMEMCP_PORT:-8790}).
+# To attach external reverse-proxy/tunnel networks or build locally from source,
+# copy `docker-compose.override.example.yml` to `docker-compose.override.yml`.
 services:
   homemcp-socket-proxy:
     image: tecnativa/docker-socket-proxy:0.3.0@sha256:9e4b9e7517a6b660f2cc903a19b257b1852d5b3344794e3ea334ff00ae677ac2
@@ -29,7 +31,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/gateway/Dockerfile
-    image: homemcp-gateway:latest
+    image: ${HOMEMCP_IMAGE:-homemcp-gateway:latest}
     container_name: homemcp
     restart: unless-stopped
     user: '1000:1000'
@@ -44,6 +46,8 @@ services:
       - no-new-privileges:true
     mem_limit: 384m
     pids_limit: 128
+    ports:
+      - '127.0.0.1:${HOMEMCP_PORT:-8790}:8790'
     env_file:
       - .env
     volumes:
@@ -52,15 +56,9 @@ services:
       - /run/homemcpd:/run/homemcpd
     networks:
       - homemcp_internal
-      - cloudflared_default
-      - proxy
     depends_on:
       - homemcp-socket-proxy
 
 networks:
   homemcp_internal:
     internal: true
-  cloudflared_default:
-    external: true
-  proxy:
-    external: true

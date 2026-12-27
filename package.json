@@ -1,8 +1,24 @@
 {
   "name": "homemcp-monorepo",
+  "description": "Security-first, authenticated MCP server with WebAuthn passkeys and typed host verbs for safely managing a Linux home server.",
   "private": true,
   "version": "0.1.0",
   "license": "Apache-2.0",
+  "author": "homemcp contributors",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "homelab",
+    "self-hosted",
+    "linux",
+    "docker",
+    "webauthn",
+    "passkeys",
+    "oauth2",
+    "restic",
+    "vaultwarden",
+    "agent-skills"
+  ],
   "type": "module",
   "engines": {
     "node": ">=24.0.0"
@@ -16,6 +32,7 @@
     "test:watch": "vitest",
     "docs:generate": "tsx scripts/generate-docs.ts",
     "check:secrets": "tsx scripts/check-secrets.ts",
+    "skill:package": "tsx scripts/package-skill.ts",
     "eval": "tsx evals/runner.ts"
   },
   "devDependencies": {

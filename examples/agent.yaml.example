@@ -1,0 +1,48 @@
+# Host agent (`homemcpd`) configuration example
+# Copy to /etc/homemcp/agent.yaml (chmod 0640 root:homemcp).
+# Keep permissions narrow: only list units, stack roots, and file roots you explicitly trust.
+
+protectedContainers:
+  - cloudflared-*
+  - nginx-proxy-manager
+  - homemcp
+  - homemcp-socket-proxy
+  - vaultwarden
+
+protectedUnits:
+  - ssh.service
+  - tailscaled.service
+  - homemcpd.service
+
+# Only these non-protected systemd units can be controlled via `system_service_action`
+allowedUnits:
+  - tailscaled.service
+
+# Known benign kernel/journal noise patterns excluded from `system_errors_summary`
+knownNoise:
+  - SystemCMOS
+  - AE_NOT_EXIST
+  - "Invalid key 'SYSFS'"
+
+# Root directories allowed for Compose stack inspection & deployment
+stackRoots:
+  - /srv/homelab/stacks
+
+# Root directory for media inspection & qBittorrent-safe renames
+mediaRoot: /srv/homelab/media
+
+# Root directories allowed for `files_*` tools (`.env`, `*.key`, `*.pem`, `.ssh` are always denied)
+fileRoots:
+  - /srv/homelab/stacks
+  - /srv/homelab/media
+  - /srv/homelab/shares
+
+# Directory where `homemcp-backup` writes sanitized status/snapshot JSON exports
+backupStatusDir: /var/lib/homemcp/backup
+
+# Explicit per-stack exceptions to the default hardened Compose policy
+composeAllow:
+  jellyfin:
+    network_mode_host: true
+    devices:
+      - /dev/dri

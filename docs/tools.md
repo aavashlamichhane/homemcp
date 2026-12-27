@@ -2,7 +2,7 @@
 
 > Auto-generated from `HomemcpRegistry` via `pnpm docs:generate`. Do not edit by hand.
 
-**Totals:** 141 tools across 15 toolsets, 9 resources, 8 prompts.
+**Totals:** 141 tools across 15 toolsets, 9 resources, 14 prompts.
 
 ## Toolsets Summary
 
@@ -39,9 +39,9 @@
 
 ### `apps`
 
-| Tool          | Tier | Scope          | Hints (R/D/I/O) | Description                                                                                                                                                     |
-| ------------- | ---- | -------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps_health` | T0   | `homemcp:read` | R/-/I/-         | Runs configured HTTP health checks against self-hosted web apps (e.g., filebrowser, naviload, wordchain, browser-savepoint). Read-only. Example: apps_health(). |
+| Tool          | Tier | Scope          | Hints (R/D/I/O) | Description                                                                                                                                    |
+| ------------- | ---- | -------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps_health` | T0   | `homemcp:read` | R/-/I/-         | Runs configured HTTP health checks against self-hosted web apps (e.g., filebrowser, homepage, uptime-kuma). Read-only. Example: apps_health(). |
 
 ### `auth`
 
@@ -258,13 +258,19 @@
 
 ## Prompts
 
-| Name                   | Title                   | Description                                                                                           |
-| ---------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------- |
-| `triage_service`       | Triage Service          | Investigate health, logs, routes, and resource usage for one service                                  |
-| `security_review`      | Security Review         | Audit host firewall, SSH, listening ports, public routes, and Vaultwarden posture                     |
-| `build_playlist`       | Build Playlist          | Find matching songs in Navidrome, search YouTube for missing songs via NaviLoad, and build a playlist |
-| `daily_briefing`       | Daily Server Briefing   | Summarize open alerts, host health, backup freshness, downloads, and media sessions                   |
-| `weekly_health_report` | Weekly Health Report    | Summarize 7-day disk trends, journal errors, updates, and backup integrity                            |
-| `restore_drill`        | Backup Restore Drill    | Verify backup integrity and perform a safe restore test for a set                                     |
-| `deploy_service`       | Deploy & Expose Service | Plan deploying a curated Compose template and optionally exposing it via NPM + Cloudflare             |
-| `disk_cleanup`         | Disk Cleanup Assessment | Inspect disk usage trends, Docker reclaimable space, and media/files directories safely               |
+| Name                     | Title                             | Description                                                                                              |
+| ------------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `triage_service`         | Triage Service                    | Investigate health, logs, routes, and resource usage for one service                                     |
+| `security_review`        | Security Review                   | Audit host firewall, SSH, listening ports, public routes, and Vaultwarden posture                        |
+| `build_playlist`         | Build Playlist                    | Find matching songs in Navidrome, search YouTube for missing songs via NaviLoad, and build a playlist    |
+| `daily_briefing`         | Daily Server Briefing             | Summarize open alerts, host health, backup freshness, downloads, and media sessions                      |
+| `weekly_health_report`   | Weekly Health Report              | Summarize 7-day disk trends, journal errors, updates, and backup integrity                               |
+| `restore_drill`          | Backup Restore Drill              | Verify backup integrity and perform a safe restore test for a set                                        |
+| `deploy_service`         | Deploy & Expose Service           | Plan deploying a curated Compose template and optionally exposing it via NPM + Cloudflare                |
+| `disk_cleanup`           | Disk Cleanup Assessment           | Inspect disk usage trends, Docker reclaimable space, and media/files directories safely                  |
+| `safe_update_containers` | Safe Container Updates            | Check containers for available image updates and apply auto-rollback digest updates safely               |
+| `incident_response`      | Incident Response & Outage Triage | Structured read-only outage triage across host health, systemd, Docker, journald, and network routes     |
+| `exposure_audit`         | Public Exposure & Route Audit     | Audit NPM proxy hosts, Cloudflare Tunnel ingress, DNS CNAMEs, and Access coverage for drift              |
+| `pre_reboot_check`       | Pre-Reboot Safety Checklist       | Verify active streams, downloads, backups, and alerts before a passkey-gated host reboot                 |
+| `media_maintenance`      | Media Library Maintenance         | Find Jellyfin metadata issues, identify mismatched items, and run qBittorrent-safe renames               |
+| `first_time_setup_audit` | First-Time Setup Verification     | Verify enabled toolsets, host agent connectivity, security posture, and backups after initial deployment |
