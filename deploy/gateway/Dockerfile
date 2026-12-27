@@ -1,4 +1,4 @@
-FROM node:24-slim AS builder
+FROM node:26-slim AS builder
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
@@ -11,7 +11,7 @@ RUN pnpm install --frozen-lockfile
 COPY packages/ packages/
 RUN pnpm build && pnpm --filter @homemcp/gateway --prod deploy /prod/gateway
 
-FROM node:24-slim AS runtime
+FROM node:26-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 RUN groupadd -g 1000 homemcp || true && useradd -u 1000 -g 1000 -m homemcp || true
