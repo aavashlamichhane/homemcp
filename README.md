@@ -111,6 +111,7 @@ Full step-by-step instructions are in [docs/deployment.md](docs/deployment.md), 
 
 This repository ships a ready-to-use Agent Skill in [`skills/homemcp/`](skills/homemcp/SKILL.md) compatible with Claude Code, Cursor, VS Code Copilot, Codex CLI, Antigravity, and skill marketplaces.
 
+- **Install free from Agensi.io:** [Linux Home Server & Homelab Admin on Agensi.io](https://agensi.io/skills/linux-home-server-homelab-admin) (free listing — includes `SKILL.md`, 14 operational workflows, setup & scoped-endpoint guides, and client config assets).
 - **Use directly from this repo:** copy `skills/homemcp/` into your agent's skills directory (e.g. `.claude/skills/homemcp/` or `.agents/skills/homemcp/`).
 - **Build a verified distributable zip:** run `pnpm skill:package` to run the secret/privacy scanner and output `dist-release/homemcp-skill-v<version>.zip` + `.sha256`.
 

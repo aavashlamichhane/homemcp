@@ -1,6 +1,11 @@
 ---
 name: homemcp
 description: Safely inspect, troubleshoot, back up, update, and manage a Linux home server through the homemcp MCP server using least-privilege toolsets, T0-T3 plan/confirm safety tiers, WebAuthn passkey step-up, and prompt-injection hygiene. Use whenever the user asks to check server health, triage Docker containers or systemd units, audit security/exposure, manage Restic or Vaultwarden backups, deploy Compose stacks, manage Jellyfin/Navidrome/downloads, or set up homemcp.
+license: Apache-2.0
+compatibility: Requires the self-hosted homemcp MCP server (or local --mock mode). Works with Claude Code, Cursor, VS Code Copilot, Codex CLI, Claude Desktop, and Antigravity.
+metadata:
+  version: '0.1.0'
+  repository: '<homemcp-repo-url>'
 ---
 
 # homemcp — Security-First Linux Home Server Administration
@@ -30,7 +35,7 @@ description: Safely inspect, troubleshoot, back up, update, and manage a Linux h
 
 5. **Prefer scoped MCP endpoints when configuring clients.**
    - Connect to `/mcp/<toolset1,toolset2>` instead of `/mcp` whenever a chat only needs a subset of capabilities (cuts context overhead by up to 80% and enforces least privilege).
-   - See `references/toolsets-and-tiers.md` for recommended endpoint profiles.
+   - See `references/toolsets-and-tiers.md` for recommended endpoint profiles and `references/workflows.md` for all 14 built-in operational workflows.
 
 ---
 
@@ -56,7 +61,7 @@ description: Safely inspect, troubleshoot, back up, update, and manage a Linux h
 
 Repository: `<homemcp-repo-url>`
 
-If the user has not installed or connected `homemcp` yet, read `references/setup-guide.md` and use the client templates in `templates/`:
+If the user has not installed or connected `homemcp` yet, read `references/setup-guide.md` and use the client templates in `assets/`:
 
 - **60-second safe test (no server required):** `node packages/gateway/dist/cli.js serve --transport stdio --mock`
 - **Interactive setup scaffolder:** `homemcp init --profile minimal|standard|full` (generates `homemcp.config.yaml`, `0600` `.env` with fresh 256-bit keys, and `agent.yaml`)

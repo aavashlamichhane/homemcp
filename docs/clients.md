@@ -1,6 +1,6 @@
 # Client Setup & Agent Skill
 
-Ready-to-adapt client configs live in [examples/clients/](../examples/clients/) and [skills/homemcp/templates/](../skills/homemcp/templates/).
+Ready-to-adapt client configs live in [examples/clients/](../examples/clients/) and [skills/homemcp/assets/](../skills/homemcp/assets/).
 
 ## OAuth 2.1 Remote Endpoint (Recommended)
 
@@ -16,11 +16,11 @@ Point MCP clients supporting Streamable HTTP + OAuth 2.1 to:
 
 ### Supported Client Templates
 
-- **Claude Code:** [skills/homemcp/templates/claude-code.json](../skills/homemcp/templates/claude-code.json)
-- **Cursor:** [skills/homemcp/templates/cursor.json](../skills/homemcp/templates/cursor.json)
-- **VS Code / GitHub Copilot:** [skills/homemcp/templates/vscode-copilot.json](../skills/homemcp/templates/vscode-copilot.json)
-- **Antigravity:** [skills/homemcp/templates/antigravity.json](../skills/homemcp/templates/antigravity.json)
-- **Claude Desktop (local mock or stdio):** [skills/homemcp/templates/claude-desktop.json](../skills/homemcp/templates/claude-desktop.json)
+- **Claude Code:** [skills/homemcp/assets/claude-code.json](../skills/homemcp/assets/claude-code.json)
+- **Cursor:** [skills/homemcp/assets/cursor.json](../skills/homemcp/assets/cursor.json)
+- **VS Code / GitHub Copilot:** [skills/homemcp/assets/vscode-copilot.json](../skills/homemcp/assets/vscode-copilot.json)
+- **Antigravity:** [skills/homemcp/assets/antigravity.json](../skills/homemcp/assets/antigravity.json)
+- **Claude Desktop (local mock or stdio):** [skills/homemcp/assets/claude-desktop.json](../skills/homemcp/assets/claude-desktop.json)
 
 ## Install the First-Party Agent Skill (`SKILL.md`)
 

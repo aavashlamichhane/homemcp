@@ -74,4 +74,4 @@ Open the single-use bootstrap URL in your browser to register your WebAuthn pass
 
 ### 5. Connect Your AI Client
 
-Use one of the client config templates in `templates/` (`claude-code.json`, `claude-desktop.json`, `cursor.json`, `vscode-copilot.json`, or `antigravity.json`) and replace `https://homemcp.example.com` with your own HTTPS URL.
+Use one of the client config templates in `assets/` (`claude-code.json`, `claude-desktop.json`, `cursor.json`, `vscode-copilot.json`, or `antigravity.json`) and replace `https://homemcp.example.com` with your own HTTPS URL.

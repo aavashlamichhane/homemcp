@@ -141,8 +141,8 @@ function main(): void {
   );
 
   const repoUrl = parseRepoUrlFlag(process.argv.slice(2));
-  const entries = walkFiles(skillDir, repoUrl);
-  if (!entries.some((e) => e.name === 'SKILL.md')) {
+  const entries = walkFiles(skillDir, repoUrl, 'homemcp');
+  if (!entries.some((e) => e.name === 'homemcp/SKILL.md')) {
     throw new Error('skills/homemcp/SKILL.md is missing');
   }
 
