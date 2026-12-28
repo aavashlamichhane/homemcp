@@ -78,14 +78,18 @@ export async function createOidcProvider(
       short: { signed: true, httpOnly: true, sameSite: 'lax' },
     },
     routes: {
-      authorization: '/authorize',
-      token: '/token',
-      jwks: '/jwks',
-      registration: '/register',
-      revocation: '/revoke',
-      introspection: '/introspect',
-      userinfo: '/userinfo',
-      end_session: '/logout',
+      authorization: '/oauth/authorize',
+      token: '/oauth/token',
+      jwks: '/oauth/jwks',
+      registration: '/oauth/register',
+      revocation: '/oauth/revoke',
+      introspection: '/oauth/introspect',
+      userinfo: '/oauth/userinfo',
+      end_session: '/oauth/logout',
+      pushed_authorization_request: '/oauth/request',
+    },
+    discovery: {
+      client_id_metadata_document_supported: config.auth.clientRegistration.cimd,
     },
     scopes: supportedScopes,
     claims: {
@@ -169,6 +173,24 @@ export async function createOidcProvider(
   if (config.server.trustProxy) {
     provider.proxy = true;
   }
+
+  // Ensure OIDC discovery advertises homemcp resource scopes alongside OIDC scopes
+  provider.use(async (ctx, next) => {
+    await next();
+    const oidcCtx = ctx as KoaContextWithOIDC;
+    if (
+      oidcCtx.oidc?.route === 'discovery' &&
+      oidcCtx.body &&
+      typeof oidcCtx.body === 'object' &&
+      !Array.isArray(oidcCtx.body)
+    ) {
+      const body = oidcCtx.body as Record<string, unknown>;
+      const existingScopes = Array.isArray(body['scopes_supported'])
+        ? (body['scopes_supported'] as string[])
+        : [];
+      body['scopes_supported'] = [...new Set([...existingScopes, ...ALL_SCOPES])];
+    }
+  });
 
   return {
     provider,

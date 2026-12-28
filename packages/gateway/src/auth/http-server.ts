@@ -7,7 +7,10 @@ import {
   requireBearerAuth,
 } from '@modelcontextprotocol/express';
 import { toNodeHandler } from '@modelcontextprotocol/node';
-import { createMcpHandler } from '@modelcontextprotocol/server';
+import {
+  buildOAuthProtectedResourceMetadata,
+  createMcpHandler,
+} from '@modelcontextprotocol/server';
 import { type Express, type Request, type Response } from 'express';
 import { ALL_SCOPES, type AuthContext } from '@homemcp/core';
 import { buildMcpServer, type GatewayDeps } from '../server/factory.js';
@@ -101,32 +104,49 @@ export async function startHttpGateway(
 
   const mcpUrl = new URL(mcpResourceUrl);
   const resourceMetadataUrl = getOAuthProtectedResourceMetadataUrl(mcpUrl);
+  const authMetadataOptions = {
+    oauthMetadata: {
+      issuer: publicUrl,
+      authorization_endpoint: `${publicUrl}/oauth/authorize`,
+      token_endpoint: `${publicUrl}/oauth/token`,
+      registration_endpoint: `${publicUrl}/oauth/register`,
+      jwks_uri: `${publicUrl}/oauth/jwks`,
+      revocation_endpoint: `${publicUrl}/oauth/revoke`,
+      response_types_supported: ['code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      code_challenge_methods_supported: ['S256'],
+      token_endpoint_auth_methods_supported: ['none', 'client_secret_basic', 'client_secret_post'],
+      scopes_supported: ['openid', ...ALL_SCOPES],
+      client_id_metadata_document_supported: deps.config.auth.clientRegistration.cimd,
+    },
+    resourceServerUrl: mcpUrl,
+    scopesSupported: [...ALL_SCOPES],
+    resourceName: 'homemcp',
+  };
 
-  app.use(
-    mcpAuthMetadataRouter({
-      oauthMetadata: {
-        issuer: publicUrl,
-        authorization_endpoint: `${publicUrl}/oauth/authorize`,
-        token_endpoint: `${publicUrl}/oauth/token`,
-        registration_endpoint: `${publicUrl}/oauth/register`,
-        jwks_uri: `${publicUrl}/oauth/jwks`,
-        revocation_endpoint: `${publicUrl}/oauth/revoke`,
-        response_types_supported: ['code'],
-        grant_types_supported: ['authorization_code', 'refresh_token'],
-        code_challenge_methods_supported: ['S256'],
-        token_endpoint_auth_methods_supported: [
-          'none',
-          'client_secret_basic',
-          'client_secret_post',
-        ],
-        scopes_supported: ['openid', ...ALL_SCOPES],
-        client_id_metadata_document_supported: deps.config.auth.clientRegistration.cimd,
-      },
-      resourceServerUrl: mcpUrl,
-      scopesSupported: [...ALL_SCOPES],
-      resourceName: 'homemcp',
-    }),
-  );
+  app.use(mcpAuthMetadataRouter(authMetadataOptions));
+
+  // RFC 9728 Section 3.1 root fallback for clients that omit the /mcp resource suffix
+  if (mcpUrl.pathname !== '/') {
+    const protectedResourceMetadata = buildOAuthProtectedResourceMetadata(authMetadataOptions);
+    app.all('/.well-known/oauth-protected-resource', (req, res) => {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      if (req.method === 'OPTIONS') {
+        res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+        res.status(204).end();
+        return;
+      }
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET, OPTIONS');
+        res.status(405).json({
+          error: 'method_not_allowed',
+          error_description: `The method ${req.method} is not allowed for this endpoint`,
+        });
+        return;
+      }
+      res.status(200).json(protectedResourceMetadata);
+    });
+  }
 
   // Store request IP in AsyncLocalStorage so OAuthTokenVerifier checks PAT CIDRs accurately
   const reqIpStorage = new AsyncLocalStorage<string | undefined>();
@@ -202,13 +222,18 @@ export async function startHttpGateway(
     mcpResourceUrl,
   });
 
-  // Mount oidc-provider for /oauth/* and /.well-known/openid-configuration
+  // Mount oidc-provider without stripping /oauth so discovery URLs always include /oauth/*
   const oidcCallback = provider.callback();
-  app.use('/oauth', (req, res) => {
-    void oidcCallback(req, res);
-  });
-  app.get('/.well-known/openid-configuration', (req, res) => {
-    void oidcCallback(req, res);
+  app.use((req, res, next) => {
+    if (
+      req.path === '/.well-known/openid-configuration' ||
+      req.path === '/oauth' ||
+      req.path.startsWith('/oauth/')
+    ) {
+      void oidcCallback(req, res);
+      return;
+    }
+    next();
   });
 
   const server = await new Promise<http.Server>((resolve, reject) => {

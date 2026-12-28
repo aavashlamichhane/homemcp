@@ -108,11 +108,21 @@ describe('Phase 2 Auth & HTTP Gateway E2E', () => {
     const wwwAuth = unauth.headers.get('www-authenticate') ?? '';
     expect(wwwAuth).toContain('/.well-known/oauth-protected-resource/mcp');
 
-    // 2. Protected resource metadata & AS metadata discovery
+    // 2. Protected resource metadata (path-suffixed + RFC 9728 root fallback) & AS/OIDC discovery
     const prmResp = await fetch(`${baseUrl}/.well-known/oauth-protected-resource/mcp`);
     expect(prmResp.status).toBe(200);
     const prm = (await prmResp.json()) as { resource: string; authorization_servers: string[] };
     expect(prm.resource).toBe(`${baseUrl}/mcp`);
+
+    const prmRootResp = await fetch(`${baseUrl}/.well-known/oauth-protected-resource`);
+    expect(prmRootResp.status).toBe(200);
+    expect(prmRootResp.headers.get('access-control-allow-origin')).toBe('*');
+    expect(await prmRootResp.json()).toEqual(prm);
+
+    const prmRootMethodNotAllowed = await fetch(`${baseUrl}/.well-known/oauth-protected-resource`, {
+      method: 'POST',
+    });
+    expect(prmRootMethodNotAllowed.status).toBe(405);
 
     const asmResp = await fetch(`${baseUrl}/.well-known/oauth-authorization-server`);
     expect(asmResp.status).toBe(200);
@@ -120,12 +130,70 @@ describe('Phase 2 Auth & HTTP Gateway E2E', () => {
       authorization_endpoint: string;
       token_endpoint: string;
       registration_endpoint: string;
+      jwks_uri: string;
+      revocation_endpoint: string;
       code_challenge_methods_supported: string[];
     };
     expect(asm.code_challenge_methods_supported).toContain('S256');
 
-    // 3. Dynamic Client Registration (DCR)
-    const dcrResp = await fetch(asm.registration_endpoint, {
+    const oidcResp = await fetch(`${baseUrl}/.well-known/openid-configuration`);
+    expect(oidcResp.status).toBe(200);
+    const oidc = (await oidcResp.json()) as {
+      issuer: string;
+      authorization_endpoint: string;
+      token_endpoint: string;
+      registration_endpoint: string;
+      jwks_uri: string;
+      revocation_endpoint: string;
+      userinfo_endpoint: string;
+      end_session_endpoint: string;
+      pushed_authorization_request_endpoint: string;
+      scopes_supported: string[];
+      client_id_metadata_document_supported: boolean;
+    };
+    expect(oidc.issuer).toBe(baseUrl);
+    expect(oidc.authorization_endpoint).toBe(`${baseUrl}/oauth/authorize`);
+    expect(oidc.token_endpoint).toBe(`${baseUrl}/oauth/token`);
+    expect(oidc.registration_endpoint).toBe(`${baseUrl}/oauth/register`);
+    expect(oidc.jwks_uri).toBe(`${baseUrl}/oauth/jwks`);
+    expect(oidc.revocation_endpoint).toBe(`${baseUrl}/oauth/revoke`);
+    expect(oidc.userinfo_endpoint).toBe(`${baseUrl}/oauth/userinfo`);
+    expect(oidc.end_session_endpoint).toBe(`${baseUrl}/oauth/logout`);
+    expect(oidc.pushed_authorization_request_endpoint).toBe(`${baseUrl}/oauth/request`);
+    expect(oidc.scopes_supported).toEqual(
+      expect.arrayContaining([
+        'openid',
+        'homemcp:read',
+        'homemcp:operate',
+        'homemcp:admin',
+        'homemcp:audit',
+      ]),
+    );
+    expect(oidc.client_id_metadata_document_supported).toBe(true);
+    expect(oidc.registration_endpoint).toBe(asm.registration_endpoint);
+    expect(oidc.authorization_endpoint).toBe(asm.authorization_endpoint);
+    expect(oidc.token_endpoint).toBe(asm.token_endpoint);
+    expect(oidc.jwks_uri).toBe(asm.jwks_uri);
+    expect(oidc.revocation_endpoint).toBe(asm.revocation_endpoint);
+
+    const prmRootOptions = await fetch(`${baseUrl}/.well-known/oauth-protected-resource`, {
+      method: 'OPTIONS',
+    });
+    expect(prmRootOptions.status).toBe(204);
+    expect(prmRootOptions.headers.get('access-control-allow-origin')).toBe('*');
+
+    const oidcOptions = await fetch(`${baseUrl}/.well-known/openid-configuration`, {
+      method: 'OPTIONS',
+      headers: {
+        origin: baseUrl,
+        'access-control-request-method': 'GET',
+      },
+    });
+    expect(oidcOptions.status).toBe(204);
+    expect(oidcOptions.headers.get('access-control-allow-origin')).toBe(baseUrl);
+
+    // 3. Dynamic Client Registration (DCR) via OIDC discovery's registration_endpoint
+    const dcrResp = await fetch(oidc.registration_endpoint, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
