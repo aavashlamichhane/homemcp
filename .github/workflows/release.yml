@@ -53,7 +53,7 @@ jobs:
 
       - name: Build & push multi-arch container image
         id: push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/gateway/Dockerfile
